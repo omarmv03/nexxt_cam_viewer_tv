@@ -67,9 +67,9 @@ class WelcomeMenu(
 
         column.addView(text("Cámaras a mostrar", 20f), lp(top = 36))
         val counter = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        counter.addView(button("−", 70) { setCams(this@WelcomeMenu.cams - 1) }, LinearLayout.LayoutParams(dp(90), dp(64)))
+        counter.addView(button("−", 36) { setCams(this@WelcomeMenu.cams - 1) }, LinearLayout.LayoutParams(dp(90), dp(64)))
         counter.addView(countValue, LinearLayout.LayoutParams(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT))
-        counter.addView(button("+", 70) { setCams(this@WelcomeMenu.cams + 1) }, LinearLayout.LayoutParams(dp(90), dp(64)))
+        counter.addView(button("+", 36) { setCams(this@WelcomeMenu.cams + 1) }, LinearLayout.LayoutParams(dp(90), dp(64)))
         column.addView(counter, lp(top = 8))
 
         startButton = button("Iniciar", 30) { cancelCountdown(); onStart(this.cams) }
@@ -127,9 +127,9 @@ class WelcomeMenu(
     }
 
     // El botón enfocado se pinta de verde para que se vea con el control remoto.
-    private fun button(label: String, sp: Float, onClick: () -> Unit) = Button(context).apply {
+    private fun button(label: String, sp: Int, onClick: () -> Unit) = Button(context).apply {
         text = label
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp.toFloat())
         isAllCaps = false
         isFocusable = true
         stateListAnimator = null
