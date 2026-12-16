@@ -11,24 +11,58 @@ import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.net.http.SslError
+import android.view.Gravity
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
 
     companion object {
-        const val DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        private const val MAX_LOG_LINES = 40
+        private const val BLANK_CHECK_DELAY_MS = 8_000L
     }
 
     private lateinit var web: WebView
+    private lateinit var root: FrameLayout
+    private lateinit var debugView: TextView
+    private val debugLog = ArrayDeque<String>()
+
+    // Usa el user-agent real del WebView (misma versión de Chrome) pero con aspecto de escritorio.
+    // Declarar una versión de Chrome que no es la real hace que el sitio entregue código que el WebView no soporta.
+    private fun desktopUserAgent(): String {
+        val ua = WebSettings.getDefaultUserAgent(this)
+        return ua.replace(Regex("\\(Linux; Android[^)]*\\)"), "(X11; Linux x86_64)")
+            .replace(" Mobile Safari", " Safari")
+    }
+
+    private fun log(msg: String) {
+        handler.post {
+            if (debugLog.size >= MAX_LOG_LINES) debugLog.removeFirst()
+            debugLog.addLast(msg)
+            debugView.text = "WebView ${webViewVersion()}\n" + debugLog.joinToString("\n")
+        }
+    }
+
+    private fun webViewVersion(): String =
+        if (android.os.Build.VERSION.SDK_INT >= 26) WebView.getCurrentWebViewPackage()?.versionName ?: "?" else "?"
+
+    private fun toggleDebug(show: Boolean = debugView.visibility != View.VISIBLE) {
+        debugView.visibility = if (show) View.VISIBLE else View.GONE
+    }
     private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("cfg", MODE_PRIVATE) }
     private var retryPending = false
@@ -55,7 +89,7 @@ class MainActivity : Activity() {
                 cacheMode = WebSettings.LOAD_DEFAULT
                 useWideViewPort = true
                 loadWithOverviewMode = true
-                userAgentString = DESKTOP_UA
+                userAgentString = desktopUserAgent()
             }
             WebView.setWebContentsDebuggingEnabled(true)
             CookieManager.getInstance().apply {
@@ -63,6 +97,12 @@ class MainActivity : Activity() {
                 setAcceptThirdPartyCookies(this@apply, true)
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                    if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                        log("JS: ${m.message()} (${m.sourceId().substringAfterLast('/')}:${m.lineNumber()})")
+                    }
+                    return true
+                }
                 override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
                     if (customView != null) { callback.onCustomViewHidden(); return }
                     customView = view; customCallback = callback
@@ -71,26 +111,72 @@ class MainActivity : Activity() {
                 override fun onHideCustomView() {
                     customView = null
                     customCallback?.onCustomViewHidden(); customCallback = null
-                    setContentView(web); hideSystemUi()
+                    setContentView(root); hideSystemUi()
                 }
             }
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, pageUrl: String) {
                     CookieManager.getInstance().flush()
                     runAutostart()
+                    scheduleBlankCheck()
                 }
 
                 override fun onReceivedError(
                     view: WebView, request: WebResourceRequest, error: WebResourceError
                 ) {
+                    log("NET: ${error.description} ${request.url}")
                     if (request.isForMainFrame) showOfflineAndRetry()
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse
+                ) {
+                    log("HTTP ${errorResponse.statusCode} ${request.url}")
+                }
+
+                override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                    log("SSL error ${error.primaryError} ${error.url} (revisá fecha/hora del TV)")
+                    handler.cancel()
+                }
+
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    log("Render process gone (crash=${detail.didCrash()})")
+                    toggleDebug(true)
+                    return true
                 }
             }
         }
-        setContentView(web)
+
+        debugView = TextView(this).apply {
+            setBackgroundColor(Color.argb(220, 0, 0, 0))
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            setPadding(24, 16, 24, 16)
+            visibility = View.GONE
+        }
+        root = FrameLayout(this).apply {
+            addView(web, FrameLayout.LayoutParams(-1, -1))
+            addView(debugView, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        }
+        setContentView(root)
         hideSystemUi()
 
         if (url.isBlank()) askUrl() else web.loadUrl(url)
+    }
+
+    // Si la página cargó pero no muestra nada, abre el panel de diagnóstico automáticamente.
+    private fun scheduleBlankCheck() {
+        handler.postDelayed({
+            web.evaluateJavascript(
+                "(function(){return document.body ? document.body.innerText.trim().length : -1})()"
+            ) { r ->
+                val len = r?.toIntOrNull() ?: 0
+                if (len <= 0) {
+                    log("Página en blanco tras ${BLANK_CHECK_DELAY_MS / 1000}s: ${web.url}")
+                    toggleDebug(true)
+                }
+            }
+        }, BLANK_CHECK_DELAY_MS)
     }
 
     private val autostartJs: String by lazy {
@@ -147,6 +233,7 @@ class MainActivity : Activity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         return when (keyCode) {
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { askUrl(); true }
+            KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_D -> { toggleDebug(); true }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> {
                 web.evaluateJavascript("window.__camToggle && window.__camToggle()", null); true
             }

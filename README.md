@@ -20,3 +20,10 @@ Cliente Android / Google TV que muestra a pantalla completa el panel web de cám
 - La sesión (cookies/localStorage) se guarda entre aperturas.
 - `app/src/main/assets/autostart.js`: script que se ejecuta al cargar cada página, para abrir las cámaras solo.
 - Depurar el DOM: `adb connect IP:5555`, abrir chrome://inspect en la PC (WebView con debugging habilitado).
+- Panel de diagnóstico (versión de WebView, errores JS/red/SSL): botón INFO / rojo del control. Se abre solo si la página queda en blanco.
+
+## Pantalla en blanco
+El panel es una SPA (Next.js) que se renderiza con JavaScript. Si queda en blanco, abrí el panel de diagnóstico y revisá:
+- `SSL error`: fecha/hora del TV incorrecta o certificados viejos.
+- `JS: ...`: WebView desactualizado (actualizá "Android System WebView" desde la Play Store).
+- `NET: ...`: sin salida a `static1.tuyaus.com` (CDN de los scripts).
