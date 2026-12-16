@@ -92,10 +92,8 @@ class MainActivity : Activity() {
                 userAgentString = desktopUserAgent()
             }
             WebView.setWebContentsDebuggingEnabled(true)
-            CookieManager.getInstance().apply {
-                setAcceptCookie(true)
-                setAcceptThirdPartyCookies(this@apply, true)
-            }
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(m: ConsoleMessage): Boolean {
                     if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
@@ -238,7 +236,7 @@ class MainActivity : Activity() {
                 web.evaluateJavascript("window.__camToggle && window.__camToggle()", null); true
             }
             KeyEvent.KEYCODE_BACK -> {
-                if (customView != null) { web.webChromeClient.onHideCustomView() }
+                if (customView != null) { web.webChromeClient?.onHideCustomView() }
                 else if (web.canGoBack()) web.goBack()
                 else Toast.makeText(this, "Mantené BACK para salir", Toast.LENGTH_SHORT).show()
                 true
