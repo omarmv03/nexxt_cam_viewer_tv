@@ -60,6 +60,7 @@
         s.display = 'block';
         s.width = (100 / n) + 'vw'; s.left = (k * 100 / n) + 'vw';
       }
+      v.muted = true; // sin audio de cámaras: no le roba el foco de audio a Spotify
       if (v.paused) v.play().catch(function () {});
     });
   }
