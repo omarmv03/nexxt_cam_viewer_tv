@@ -75,4 +75,5 @@ Si la pantalla queda en blanco (la página es una SPA que se renderiza con JavaS
 - `app/src/main/assets/autostart.js`: se ejecuta cada 3 s con `window.__camWanted` = cantidad elegida en el menú. Es idempotente. No usa `requestFullscreen` (el WebView lo rechaza sin un gesto real): oculta el resto de la página y escala la grilla con CSS.
 - Los videos se silencian para no quitarle el audio a Spotify (u otra app de música) que esté sonando en el TV.
 - La sesión (cookies / localStorage) se guarda entre aperturas. Si el servidor no responde, reintenta cada 10 s.
+- Si la sesión vence (el panel vuelve al login), la app suelta la pantalla completa para que se vea el QR; al volver a loguear abre las cámaras sola. La duración de cada sesión se anota y se ve en el menú ("Última sesión duró …") y en el panel de diagnóstico.
 - Depurar el DOM: `adb connect IP:5555` y abrir `chrome://inspect` en la PC (WebView con debugging habilitado).

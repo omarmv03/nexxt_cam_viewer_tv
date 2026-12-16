@@ -172,6 +172,7 @@ class MainActivity : Activity() {
         hideSystemUi()
 
         menu.setUrl(url)
+        menu.setInfo(sessionInfo())
         menu.show(countdownSeconds = INITIAL_COUNTDOWN_S)
         if (url.isBlank()) askUrl() else web.loadUrl(url)
     }
@@ -223,6 +224,7 @@ class MainActivity : Activity() {
             override fun run() {
                 web.evaluateJavascript("window.__camWanted=$appliedCams;\n$autostartJs") { r ->
                     val status = r?.trim('"') ?: "null"
+                    trackSession(status)
                     if (status != lastStatus) { lastStatus = status; log("AUTO: $status") }
                 }
                 handler.postDelayed(this, AUTOSTART_INTERVAL_MS)
@@ -234,6 +236,31 @@ class MainActivity : Activity() {
 
     private fun toggleFullscreen() {
         web.evaluateJavascript("window.__camToggleFs && window.__camToggleFs()", null)
+    }
+
+    // Mide cuánto dura la sesión del panel: desde que se ve el árbol de dispositivos hasta que vuelve el login.
+    private fun trackSession(status: String) {
+        val now = System.currentTimeMillis()
+        val since = prefs.getLong("logged_since", 0L)
+        when {
+            status.startsWith("sin arbol") && since != 0L -> {
+                prefs.edit().remove("logged_since").putLong("last_session_ms", now - since).apply()
+                log("Sesión vencida tras ${formatDuration(now - since)}")
+                menu.setInfo(sessionInfo())
+            }
+            !status.startsWith("sin arbol") && status != "null" && since == 0L ->
+                prefs.edit().putLong("logged_since", now).apply()
+        }
+    }
+
+    private fun formatDuration(ms: Long): String {
+        val min = ms / 60_000
+        return if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+    }
+
+    private fun sessionInfo(): String {
+        val last = prefs.getLong("last_session_ms", 0L)
+        return if (last > 0) "Última sesión duró ${formatDuration(last)}" else ""
     }
 
     private fun showOfflineAndRetry() {

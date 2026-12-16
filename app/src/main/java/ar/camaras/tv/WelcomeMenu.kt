@@ -40,6 +40,7 @@ class WelcomeMenu(
     private val handler = Handler(Looper.getMainLooper())
     private val countValue = text("", 44f, bold = true)
     private val urlText = text("", 15f, color = "#7C8B99")
+    private val infoText = text("", 15f, color = "#7C8B99")
     private val hint = text("", 17f, color = "#9FB3C8")
     private val startButton: Button
     private var secondsLeft = 0
@@ -78,6 +79,7 @@ class WelcomeMenu(
             LinearLayout.LayoutParams(dp(330), dp(54)).apply { topMargin = dp(12) })
 
         column.addView(urlText, lp(top = 22))
+        column.addView(infoText, lp(top = 4))
         column.addView(hint, lp(top = 8))
 
         addView(column, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
@@ -85,6 +87,8 @@ class WelcomeMenu(
     }
 
     fun setUrl(url: String) { urlText.text = url }
+
+    fun setInfo(info: String) { infoText.text = info }
 
     fun show(countdownSeconds: Int = 0) {
         visibility = View.VISIBLE

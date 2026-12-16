@@ -83,6 +83,12 @@
   var rows = Array.prototype.slice.call(
     document.querySelectorAll('.ant-tree-list-holder-inner .ant-tree-treenode'));
   if (!rows.length) {
+    // Sesión vencida: la página volvió al login sin recargar. Soltar la pantalla completa para que se vea el QR
+    // y reiniciar el estado para que, al volver a loguear, se abran las cámaras otra vez.
+    if (/login/i.test(location.pathname)) {
+      if (document.getElementById(STYLE_ID)) setFull(false);
+      window.__camPicked = {}; window.__camLay = null; window.__camWait = 0; window.__camFsOff = false;
+    }
     return document.getElementById(STYLE_ID) ? 'fs' : 'sin arbol (login?) ' + location.pathname;
   }
 
