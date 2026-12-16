@@ -1,17 +1,52 @@
-// Se ejecuta cada pocos segundos (lo dispara MainActivity). Es idempotente y devuelve
-// "x,y,anchoViewport" cuando hay que tocar el botón de pantalla completa, o null.
+// Lo ejecuta MainActivity cada pocos segundos. Es idempotente y devuelve un texto de estado (para el panel de diagnóstico).
 // 1) Expande "All Devices" en el árbol de la izquierda.
 // 2) Selecciona las primeras WANTED cámaras (un clic por ejecución).
-// 3) Cuando hay video, silencia y pide tocar el botón de pantalla completa de la página.
-//    (requestFullscreen exige un toque real; lo hace MainActivity con un MotionEvent).
+// 3) Silencia los videos y deja la grilla ocupando toda la pantalla.
+//    No usa requestFullscreen (exige un gesto real y el WebView del TV lo rechaza): oculta el resto de la página
+//    y escala la grilla con CSS al tamaño del viewport.
 (function () {
   var WANTED = 2;                                  // >>> AJUSTAR: cuántas cámaras abrir
   var CAM_RE = /c[aá]mara|camera|\bcam\b/i;        // nombres que cuentan como cámara
   var ALL_RE = /all devices|todos los dispositivos/i;
+  var STYLE_ID = 'camfs-style';
+
+  function setFull(on) {
+    var box = document.querySelector('[class*="coreGrid_video-box"]');
+    var st = document.getElementById(STYLE_ID);
+    if (!on) {
+      if (st) st.remove();
+      if (box) { box.classList.remove('camfs-box'); box.style.cssText = ''; }
+      return;
+    }
+    if (!box) return false;
+    if (!st) {
+      st = document.createElement('style');
+      st.id = STYLE_ID;
+      st.textContent =
+        'html,body{background:#000!important;overflow:hidden!important}' +
+        'body *{visibility:hidden!important}' +
+        'body .camfs-box,body .camfs-box *{visibility:visible!important}' +
+        '.camfs-box{position:fixed!important;left:0!important;top:0!important;margin:0!important;' +
+        'transform-origin:0 0!important;z-index:2147483000!important;background:#000!important}';
+      document.head.appendChild(st);
+    }
+    box.classList.add('camfs-box');
+    var w = box.offsetWidth, h = box.offsetHeight;
+    if (!w || !h) return false;
+    box.style.setProperty('transform', 'scale(' + (window.innerWidth / w) + ',' + (window.innerHeight / h) + ')', 'important');
+    return true;
+  }
+
+  window.__camToggleFs = function () {
+    window.__camFsOff = !window.__camFsOff;
+    setFull(!window.__camFsOff);
+  };
 
   var rows = Array.prototype.slice.call(
     document.querySelectorAll('.ant-tree-list-holder-inner .ant-tree-treenode'));
-  if (!rows.length) return null;
+  if (!rows.length) {
+    return document.getElementById(STYLE_ID) ? 'fs' : 'sin arbol (login?) ' + location.pathname;
+  }
 
   function isRoom(r) { return !!r.querySelector('[class*="roomTitle"]'); }
   function name(r) { return (r.innerText || '').trim(); }
@@ -22,17 +57,16 @@
   }
   var head = rows[headIdx];
   var picked = window.__camPicked = window.__camPicked || {};
-  var pickedCount = Object.keys(picked).length;
 
-  if (pickedCount < WANTED) {
+  if (Object.keys(picked).length < WANTED) {
     if (head.className.indexOf('switcher-close') !== -1) {
       var sw = head.querySelector('.ant-tree-switcher');
-      if (sw) { console.log('[camaras] expandiendo ' + name(head)); sw.click(); }
-      return null;
+      if (sw) sw.click();
+      return 'expandiendo ' + name(head);
     }
     var kids = [];
     for (var k = headIdx + 1; k < rows.length && !isRoom(rows[k]); k++) kids.push(rows[k]);
-    if (!kids.length) return null;
+    if (!kids.length) return 'All Devices sin hijos';
     var cams = kids.filter(function (r) { return CAM_RE.test(name(r)); });
     if (cams.length < WANTED) cams = kids;
     cams = cams.slice(0, WANTED);
@@ -40,10 +74,10 @@
       var n = name(cams[c]);
       if (picked[n]) continue;
       var w = cams[c].querySelector('.ant-tree-node-content-wrapper');
-      if (w) { console.log('[camaras] abriendo ' + n); w.click(); picked[n] = 1; }
-      return null;
+      if (w) { w.click(); picked[n] = 1; }
+      return 'abriendo ' + n;
     }
-    return null;
+    return 'sin camaras';
   }
 
   var videos = Array.prototype.slice.call(document.querySelectorAll('video'));
@@ -51,17 +85,13 @@
     v.muted = true; // sin audio de cámaras: no le roba el foco de audio a Spotify
     if (v.paused && v.srcObject) v.play().catch(function () {});
   });
-
-  if (document.fullscreenElement) return null;
-
-  // Esperar a que conecten los videos (con tope por si alguna cámara no responde).
-  window.__camWait = (window.__camWait || 0) + 1;
   var playing = videos.filter(function (v) { return v.videoWidth > 0; }).length;
-  if (playing < WANTED && window.__camWait < 8) return null;
+  var status = 'videos ' + playing + '/' + videos.length;
 
-  var btn = document.querySelector('[class*="gridFulScreen_gridFulScreen-box"]');
-  if (!btn) return null;
-  var r = btn.getBoundingClientRect();
-  if (!r.width || !r.height) return null;
-  return (r.left + r.width / 2) + ',' + (r.top + r.height / 2) + ',' + window.innerWidth;
+  // Esperar a que conecten (con tope por si alguna cámara no responde).
+  window.__camWait = (window.__camWait || 0) + 1;
+  if (!window.__camFsOff && (playing >= WANTED || window.__camWait >= 8)) {
+    status += setFull(true) ? ' fs' : ' fs-fallo';
+  }
+  return status;
 })()

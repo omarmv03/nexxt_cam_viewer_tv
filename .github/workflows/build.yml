@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -39,3 +41,18 @@ jobs:
         with:
           name: camaras-tv-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Deja el APK en el repo para bajarlo con Downloader desde la URL raw.
+      - name: Commit APK
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk camaras-tv.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add camaras-tv.apk
+          if git diff --cached --quiet; then
+            echo "APK sin cambios"
+          else
+            git commit -m "Update camaras-tv.apk [skip ci]"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi

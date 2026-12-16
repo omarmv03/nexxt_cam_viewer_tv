@@ -7,9 +7,6 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
-import android.view.InputDevice
-import android.view.MotionEvent
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
@@ -30,14 +27,13 @@ import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
-import android.widget.Toast
 
 class MainActivity : Activity() {
 
     companion object {
         private const val MAX_LOG_LINES = 40
         private const val BLANK_CHECK_DELAY_MS = 8_000L
-        private const val MAX_AUTOSTART_RUNS = 200
+        private const val AUTOSTART_INTERVAL_MS = 3_000L
     }
 
     private lateinit var web: WebView
@@ -184,54 +180,28 @@ class MainActivity : Activity() {
     private val autostartJs: String by lazy {
         try { assets.open("autostart.js").bufferedReader().readText() } catch (e: Exception) { "" }
     }
-    private var autoRuns = 0
     private var autostartTick: Runnable? = null
+    private var lastStatus = ""
 
-    // Se reintenta hasta entrar en pantalla completa (la página puede tardar en cargar o pedir login).
+    // Reintenta siempre: la página puede tardar en cargar, pedir login (QR) o navegar sin recargar.
     private fun runAutostart() {
         if (autostartJs.isBlank()) return
         autostartTick?.let { handler.removeCallbacks(it) }
-        autoRuns = 0
         val tick = object : Runnable {
             override fun run() {
-                if (customView != null) return
                 web.evaluateJavascript(autostartJs) { r ->
-                    val point = r?.trim('"')?.takeIf { it != "null" && it.isNotBlank() }
-                    if (point != null) tapPoint(point)
+                    val status = r?.trim('"') ?: "null"
+                    if (status != lastStatus) { lastStatus = status; log("AUTO: $status") }
                 }
-                if (++autoRuns < MAX_AUTOSTART_RUNS) handler.postDelayed(this, 3000)
+                handler.postDelayed(this, AUTOSTART_INTERVAL_MS)
             }
         }
         autostartTick = tick
         handler.postDelayed(tick, 1500)
     }
 
-    // requestFullscreen exige un gesto real del usuario: se simula un toque sobre el botón de la página.
-    // point = "x,y,anchoViewport" en píxeles CSS.
-    private fun tapPoint(point: String) {
-        val p = point.split(",").mapNotNull { it.toFloatOrNull() }
-        if (p.size < 3 || p[2] <= 0f || web.width == 0) return
-        val scale = web.width / p[2]
-        val x = p[0] * scale
-        val y = p[1] * scale
-        val t = SystemClock.uptimeMillis()
-        for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val ev = MotionEvent.obtain(t, SystemClock.uptimeMillis(), action, x, y, 0)
-            ev.source = InputDevice.SOURCE_TOUCHSCREEN
-            web.dispatchTouchEvent(ev)
-            ev.recycle()
-        }
-        log("Tap pantalla completa en ${x.toInt()},${y.toInt()}")
-    }
-
     private fun toggleFullscreen() {
-        if (customView != null) {
-            web.evaluateJavascript("document.exitFullscreen && document.exitFullscreen()", null)
-            handler.postDelayed({ if (customView != null) web.webChromeClient?.onHideCustomView() }, 500)
-        } else {
-            autoRuns = 0
-            runAutostart()
-        }
+        web.evaluateJavascript("window.__camToggleFs && window.__camToggleFs()", null)
     }
 
     private fun showOfflineAndRetry() {
@@ -274,22 +244,22 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_D -> { toggleDebug(); true }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> { toggleFullscreen(); true }
             KeyEvent.KEYCODE_BACK -> {
-                if (customView != null) toggleFullscreen()
-                else if (web.canGoBack()) web.goBack()
-                else Toast.makeText(this, "Mantené BACK para salir", Toast.LENGTH_SHORT).show()
+                when {
+                    customView != null -> web.webChromeClient?.onHideCustomView()
+                    debugView.visibility == View.VISIBLE -> toggleDebug(false)
+                    else -> finish()
+                }
                 true
             }
             else -> super.onKeyDown(keyCode, event)
         }
     }
 
-    override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK) { finish(); return true }
-        return super.onKeyLongPress(keyCode, event)
+    override fun onResume() { super.onResume(); web.onResume(); hideSystemUi(); runAutostart() }
+    override fun onPause() {
+        autostartTick?.let { handler.removeCallbacks(it) }
+        web.onPause(); CookieManager.getInstance().flush(); super.onPause()
     }
-
-    override fun onResume() { super.onResume(); web.onResume(); hideSystemUi() }
-    override fun onPause() { web.onPause(); CookieManager.getInstance().flush(); super.onPause() }
 
     @Suppress("DEPRECATION")
     private fun hideSystemUi() {
