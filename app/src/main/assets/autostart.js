@@ -1,69 +1,67 @@
-// Se ejecuta cada 2 s (hasta 30 s) tras cargar cada página. Es idempotente.
-// 1) Si no hay video, busca y toca el botón/enlace para abrir las cámaras (por texto visible).
-// 2) Cuando hay videos, los acomoda a pantalla completa (1 = full, 2+ = en cuadrícula).
-// Botón PLAY/PAUSA del control: alterna entre cuadrícula y "una cámara a la vez" (siguiente).
+// Se ejecuta cada pocos segundos (lo dispara MainActivity). Es idempotente y devuelve
+// "x,y,anchoViewport" cuando hay que tocar el botón de pantalla completa, o null.
+// 1) Expande "All Devices" en el árbol de la izquierda.
+// 2) Selecciona las primeras WANTED cámaras (un clic por ejecución).
+// 3) Cuando hay video, silencia y pide tocar el botón de pantalla completa de la página.
+//    (requestFullscreen exige un toque real; lo hace MainActivity con un MotionEvent).
 (function () {
-  // >>> AJUSTAR: textos posibles del botón que abre las cámaras (minúsculas, parcial)
-  var OPEN_TEXTS = ['abrir cámaras', 'abrir camaras', 'open cameras', 'ver cámaras',
-                    'ver camaras', 'en vivo', 'live', 'cámaras', 'cameras'];
+  var WANTED = 2;                                  // >>> AJUSTAR: cuántas cámaras abrir
+  var CAM_RE = /c[aá]mara|camera|\bcam\b/i;        // nombres que cuentan como cámara
+  var ALL_RE = /all devices|todos los dispositivos/i;
 
-  function visible(el) {
-    var r = el.getBoundingClientRect();
-    var cs = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
+  var rows = Array.prototype.slice.call(
+    document.querySelectorAll('.ant-tree-list-holder-inner .ant-tree-treenode'));
+  if (!rows.length) return null;
+
+  function isRoom(r) { return !!r.querySelector('[class*="roomTitle"]'); }
+  function name(r) { return (r.innerText || '').trim(); }
+
+  var headIdx = 0;
+  for (var i = 0; i < rows.length; i++) {
+    if (isRoom(rows[i]) && ALL_RE.test(name(rows[i]))) { headIdx = i; break; }
+  }
+  var head = rows[headIdx];
+  var picked = window.__camPicked = window.__camPicked || {};
+  var pickedCount = Object.keys(picked).length;
+
+  if (pickedCount < WANTED) {
+    if (head.className.indexOf('switcher-close') !== -1) {
+      var sw = head.querySelector('.ant-tree-switcher');
+      if (sw) { console.log('[camaras] expandiendo ' + name(head)); sw.click(); }
+      return null;
+    }
+    var kids = [];
+    for (var k = headIdx + 1; k < rows.length && !isRoom(rows[k]); k++) kids.push(rows[k]);
+    if (!kids.length) return null;
+    var cams = kids.filter(function (r) { return CAM_RE.test(name(r)); });
+    if (cams.length < WANTED) cams = kids;
+    cams = cams.slice(0, WANTED);
+    for (var c = 0; c < cams.length; c++) {
+      var n = name(cams[c]);
+      if (picked[n]) continue;
+      var w = cams[c].querySelector('.ant-tree-node-content-wrapper');
+      if (w) { console.log('[camaras] abriendo ' + n); w.click(); picked[n] = 1; }
+      return null;
+    }
+    return null;
   }
 
-  var videos = Array.prototype.filter.call(document.querySelectorAll('video'), function (v) {
-    return v.readyState > 0 || v.srcObject || v.src;
+  var videos = Array.prototype.slice.call(document.querySelectorAll('video'));
+  videos.forEach(function (v) {
+    v.muted = true; // sin audio de cámaras: no le roba el foco de audio a Spotify
+    if (v.paused && v.srcObject) v.play().catch(function () {});
   });
 
-  // Paso 1: abrir cámaras
-  if (videos.length === 0) {
-    if (window.__camOpened && Date.now() - window.__camOpened < 8000) return; // dar tiempo a conectar
-    var cands = document.querySelectorAll('button, a, [role="button"], li, div, span');
-    for (var i = 0; i < cands.length; i++) {
-      var el = cands[i];
-      if (el.children.length > 3) continue;
-      var t = (el.innerText || '').trim().toLowerCase();
-      if (!t || t.length > 40 || !visible(el)) continue;
-      for (var j = 0; j < OPEN_TEXTS.length; j++) {
-        if (t.indexOf(OPEN_TEXTS[j]) !== -1) {
-          console.log('[camaras] click en: ' + t);
-          el.click();
-          window.__camOpened = Date.now();
-          return;
-        }
-      }
-    }
-    return;
-  }
+  if (document.fullscreenElement) return null;
 
-  // Paso 2: pantalla completa
-  var mode = window.__camMode || 'grid';
-  window.__camToggle = function () {
-    window.__camMode = (window.__camMode === 'grid') ? 'single' : 'grid';
-    window.__camIdx = ((window.__camIdx || 0) + 1) % videos.length;
-    layout();
-  };
+  // Esperar a que conecten los videos (con tope por si alguna cámara no responde).
+  window.__camWait = (window.__camWait || 0) + 1;
+  var playing = videos.filter(function (v) { return v.videoWidth > 0; }).length;
+  if (playing < WANTED && window.__camWait < 8) return null;
 
-  function layout() {
-    var m = window.__camMode || 'grid', idx = window.__camIdx || 0, n = videos.length;
-    document.body.style.background = '#000';
-    videos.forEach(function (v, k) {
-      var s = v.style;
-      s.position = 'fixed'; s.zIndex = 2147483000; s.background = '#000';
-      s.objectFit = 'contain'; s.top = '0'; s.height = '100vh';
-      if (m === 'single' || n === 1) {
-        s.display = (k === idx || n === 1) ? 'block' : 'none';
-        s.left = '0'; s.width = '100vw';
-      } else {
-        s.display = 'block';
-        s.width = (100 / n) + 'vw'; s.left = (k * 100 / n) + 'vw';
-      }
-      v.muted = true; // sin audio de cámaras: no le roba el foco de audio a Spotify
-      if (v.paused) v.play().catch(function () {});
-    });
-  }
-  window.__camMode = mode;
-  layout();
-})();
+  var btn = document.querySelector('[class*="gridFulScreen_gridFulScreen-box"]');
+  if (!btn) return null;
+  var r = btn.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  return (r.left + r.width / 2) + ',' + (r.top + r.height / 2) + ',' + window.innerWidth;
+})()

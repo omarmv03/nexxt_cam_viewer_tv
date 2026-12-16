@@ -7,6 +7,9 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
@@ -34,6 +37,7 @@ class MainActivity : Activity() {
     companion object {
         private const val MAX_LOG_LINES = 40
         private const val BLANK_CHECK_DELAY_MS = 8_000L
+        private const val MAX_AUTOSTART_RUNS = 200
     }
 
     private lateinit var web: WebView
@@ -181,17 +185,53 @@ class MainActivity : Activity() {
         try { assets.open("autostart.js").bufferedReader().readText() } catch (e: Exception) { "" }
     }
     private var autoRuns = 0
+    private var autostartTick: Runnable? = null
 
+    // Se reintenta hasta entrar en pantalla completa (la página puede tardar en cargar o pedir login).
     private fun runAutostart() {
         if (autostartJs.isBlank()) return
+        autostartTick?.let { handler.removeCallbacks(it) }
         autoRuns = 0
         val tick = object : Runnable {
             override fun run() {
-                web.evaluateJavascript(autostartJs, null)
-                if (++autoRuns < 15) handler.postDelayed(this, 2000)
+                if (customView != null) return
+                web.evaluateJavascript(autostartJs) { r ->
+                    val point = r?.trim('"')?.takeIf { it != "null" && it.isNotBlank() }
+                    if (point != null) tapPoint(point)
+                }
+                if (++autoRuns < MAX_AUTOSTART_RUNS) handler.postDelayed(this, 3000)
             }
         }
+        autostartTick = tick
         handler.postDelayed(tick, 1500)
+    }
+
+    // requestFullscreen exige un gesto real del usuario: se simula un toque sobre el botón de la página.
+    // point = "x,y,anchoViewport" en píxeles CSS.
+    private fun tapPoint(point: String) {
+        val p = point.split(",").mapNotNull { it.toFloatOrNull() }
+        if (p.size < 3 || p[2] <= 0f || web.width == 0) return
+        val scale = web.width / p[2]
+        val x = p[0] * scale
+        val y = p[1] * scale
+        val t = SystemClock.uptimeMillis()
+        for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val ev = MotionEvent.obtain(t, SystemClock.uptimeMillis(), action, x, y, 0)
+            ev.source = InputDevice.SOURCE_TOUCHSCREEN
+            web.dispatchTouchEvent(ev)
+            ev.recycle()
+        }
+        log("Tap pantalla completa en ${x.toInt()},${y.toInt()}")
+    }
+
+    private fun toggleFullscreen() {
+        if (customView != null) {
+            web.evaluateJavascript("document.exitFullscreen && document.exitFullscreen()", null)
+            handler.postDelayed({ if (customView != null) web.webChromeClient?.onHideCustomView() }, 500)
+        } else {
+            autoRuns = 0
+            runAutostart()
+        }
     }
 
     private fun showOfflineAndRetry() {
@@ -232,11 +272,9 @@ class MainActivity : Activity() {
         return when (keyCode) {
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { askUrl(); true }
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_D -> { toggleDebug(); true }
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                web.evaluateJavascript("window.__camToggle && window.__camToggle()", null); true
-            }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> { toggleFullscreen(); true }
             KeyEvent.KEYCODE_BACK -> {
-                if (customView != null) { web.webChromeClient?.onHideCustomView() }
+                if (customView != null) toggleFullscreen()
                 else if (web.canGoBack()) web.goBack()
                 else Toast.makeText(this, "Mantené BACK para salir", Toast.LENGTH_SHORT).show()
                 true

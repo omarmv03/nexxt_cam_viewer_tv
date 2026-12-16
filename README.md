@@ -15,10 +15,10 @@ Cliente Android / Google TV que muestra a pantalla completa el panel web de cám
 
 ## Uso
 - MENU / SETTINGS del control: cambiar la URL del panel.
-- BACK largo: salir. PLAY/PAUSA: alterna cuadrícula / una cámara.
+- BACK largo: salir. PLAY/PAUSA: entra / sale de pantalla completa. BACK en pantalla completa también sale.
 - Reintenta cada 10 s si el servidor no responde.
 - La sesión (cookies/localStorage) se guarda entre aperturas.
-- `app/src/main/assets/autostart.js`: script que se ejecuta al cargar cada página, para abrir las cámaras solo.
+- `app/src/main/assets/autostart.js`: script que reintenta cada 3 s: expande "All Devices", abre las primeras 2 cámaras (`WANTED`) y entra en pantalla completa con el botón de la propia página.
 - Depurar el DOM: `adb connect IP:5555`, abrir chrome://inspect en la PC (WebView con debugging habilitado).
 - Panel de diagnóstico (versión de WebView, errores JS/red/SSL): botón INFO / rojo del control. Se abre solo si la página queda en blanco.
 
