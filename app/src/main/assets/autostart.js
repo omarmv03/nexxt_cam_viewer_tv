@@ -33,7 +33,13 @@
     box.classList.add('camfs-box');
     var w = box.offsetWidth, h = box.offsetHeight;
     if (!w || !h) return false;
-    box.style.setProperty('transform', 'scale(' + (window.innerWidth / w) + ',' + (window.innerHeight / h) + ')', 'important');
+    // La grilla es de 2 columnas; solo se muestran las filas con cámaras, centradas y sin deformar el video.
+    var gridRows = Math.ceil(Math.min(WANTED, 4) / 2);
+    var visH = h * gridRows / 2;
+    var s = Math.min(window.innerWidth / w, window.innerHeight / visH);
+    var tx = (window.innerWidth - w * s) / 2, ty = (window.innerHeight - visH * s) / 2;
+    box.style.setProperty('transform', 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')', 'important');
+    box.style.setProperty('clip-path', 'inset(0 0 ' + (100 - 100 * gridRows / 2) + '% 0)', 'important');
     return true;
   }
 
@@ -73,7 +79,8 @@
     for (var c = 0; c < cams.length; c++) {
       var n = name(cams[c]);
       if (picked[n]) continue;
-      var w = cams[c].querySelector('.ant-tree-node-content-wrapper');
+      // El alta del video está en el onClick del hijo de .ant-tree-title, no en el wrapper.
+      var w = cams[c].querySelector('.ant-tree-title > *') || cams[c].querySelector('.ant-tree-node-content-wrapper');
       if (w) { w.click(); picked[n] = 1; }
       return 'abriendo ' + n;
     }
