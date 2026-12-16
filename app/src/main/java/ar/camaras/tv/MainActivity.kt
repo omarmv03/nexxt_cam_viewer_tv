@@ -34,11 +34,16 @@ class MainActivity : Activity() {
         private const val MAX_LOG_LINES = 40
         private const val BLANK_CHECK_DELAY_MS = 8_000L
         private const val AUTOSTART_INTERVAL_MS = 3_000L
+        private const val DEFAULT_CAMS = 2
+        private const val INITIAL_COUNTDOWN_S = 6
     }
 
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
+    private lateinit var menu: WelcomeMenu
     private lateinit var debugView: TextView
+    private var started = false
+    private var appliedCams = -1
     private val debugLog = ArrayDeque<String>()
 
     // Usa el user-agent real del WebView (misma versión de Chrome) pero con aspecto de escritorio.
@@ -152,14 +157,41 @@ class MainActivity : Activity() {
             setPadding(24, 16, 24, 16)
             visibility = View.GONE
         }
+        menu = WelcomeMenu(
+            this,
+            cams = prefs.getInt("cams", DEFAULT_CAMS),
+            onStart = { startViewing(it) },
+            onChangeUrl = { askUrl() },
+        )
         root = FrameLayout(this).apply {
             addView(web, FrameLayout.LayoutParams(-1, -1))
+            addView(menu, FrameLayout.LayoutParams(-1, -1))
             addView(debugView, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         }
         setContentView(root)
         hideSystemUi()
 
+        menu.setUrl(url)
+        menu.show(countdownSeconds = INITIAL_COUNTDOWN_S)
         if (url.isBlank()) askUrl() else web.loadUrl(url)
+    }
+
+    private fun startViewing(cams: Int) {
+        prefs.edit().putInt("cams", cams).apply()
+        // Cambiar la cantidad exige recargar: la página conserva las cámaras ya abiertas.
+        if (appliedCams != -1 && appliedCams != cams && url.isNotBlank()) web.loadUrl(url)
+        appliedCams = cams
+        started = true
+        menu.hide()
+        web.requestFocus()
+        runAutostart()
+    }
+
+    private fun showMenu() {
+        started = false
+        autostartTick?.let { handler.removeCallbacks(it) }
+        menu.setUrl(url)
+        menu.show()
     }
 
     // Si la página cargó pero no muestra nada, abre el panel de diagnóstico automáticamente.
@@ -185,11 +217,11 @@ class MainActivity : Activity() {
 
     // Reintenta siempre: la página puede tardar en cargar, pedir login (QR) o navegar sin recargar.
     private fun runAutostart() {
-        if (autostartJs.isBlank()) return
+        if (autostartJs.isBlank() || !started) return
         autostartTick?.let { handler.removeCallbacks(it) }
         val tick = object : Runnable {
             override fun run() {
-                web.evaluateJavascript(autostartJs) { r ->
+                web.evaluateJavascript("window.__camWanted=$appliedCams;\n$autostartJs") { r ->
                     val status = r?.trim('"') ?: "null"
                     if (status != lastStatus) { lastStatus = status; log("AUTO: $status") }
                 }
@@ -231,6 +263,7 @@ class MainActivity : Activity() {
                 val v = input.text.toString().trim()
                 if (v.isNotEmpty()) {
                     prefs.edit().putString("url", v).apply()
+                    menu.setUrl(v)
                     web.loadUrl(v)
                 }
             }
@@ -238,15 +271,23 @@ class MainActivity : Activity() {
             .show()
     }
 
+    // Cualquier tecla cancela la cuenta regresiva del menú de bienvenida.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (menu.visibility == View.VISIBLE && event.action == KeyEvent.ACTION_DOWN) menu.cancelCountdown()
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val menuOpen = menu.visibility == View.VISIBLE
         return when (keyCode) {
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { askUrl(); true }
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { if (!menuOpen) showMenu(); true }
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_D -> { toggleDebug(); true }
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> { toggleFullscreen(); true }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY -> { if (!menuOpen) toggleFullscreen(); true }
             KeyEvent.KEYCODE_BACK -> {
                 when {
                     customView != null -> web.webChromeClient?.onHideCustomView()
                     debugView.visibility == View.VISIBLE -> toggleDebug(false)
+                    menuOpen && appliedCams != -1 -> startViewing(menu.cams) // menú reabierto: volver a las cámaras
                     else -> finish()
                 }
                 true
