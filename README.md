@@ -1,0 +1,22 @@
+# Cámaras TV
+
+Cliente Android / Google TV que muestra a pantalla completa el panel web de cámaras (ej. /tv.html del dashboard Tuya).
+
+## Compilar el APK (sin instalar nada)
+1. Creá un repo en GitHub y subí esta carpeta.
+2. (Opcional) Settings > Secrets and variables > Actions > Variables > `DASHBOARD_URL` = https://tu-dominio/tv.html
+3. Pestaña Actions > "Build APK" > Run workflow.
+4. Bajá el artefacto `camaras-tv-apk` (contiene app-debug.apk).
+
+## Instalar en el TV
+- Con "Downloader" (app de la Play Store): pegá una URL directa al APK, o
+- Con adb: `adb connect IP_DEL_TV:5555 && adb install app-debug.apk`
+- Habilitá "Instalar apps desconocidas" para la app que uses.
+
+## Uso
+- MENU / SETTINGS del control: cambiar la URL del panel.
+- BACK largo: salir. PLAY/PAUSA: alterna cuadrícula / una cámara.
+- Reintenta cada 10 s si el servidor no responde.
+- La sesión (cookies/localStorage) se guarda entre aperturas.
+- `app/src/main/assets/autostart.js`: script que se ejecuta al cargar cada página, para abrir las cámaras solo.
+- Depurar el DOM: `adb connect IP:5555`, abrir chrome://inspect en la PC (WebView con debugging habilitado).
