@@ -36,12 +36,14 @@ class MainActivity : Activity() {
         private const val AUTOSTART_INTERVAL_MS = 3_000L
         private const val DEFAULT_CAMS = 2
         private const val INITIAL_COUNTDOWN_S = 6
+        private const val STATUS_HIDE_MS = 8_000L
     }
 
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
     private lateinit var menu: WelcomeMenu
     private lateinit var debugView: TextView
+    private lateinit var statusView: TextView
     private var started = false
     private var appliedCams = -1
     private val debugLog = ArrayDeque<String>()
@@ -163,10 +165,18 @@ class MainActivity : Activity() {
             onStart = { startViewing(it) },
             onChangeUrl = { askUrl() },
         )
+        statusView = TextView(this).apply {
+            setBackgroundColor(Color.argb(170, 0, 0, 0))
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(16, 8, 16, 8)
+            visibility = View.GONE
+        }
         root = FrameLayout(this).apply {
             addView(web, FrameLayout.LayoutParams(-1, -1))
             addView(menu, FrameLayout.LayoutParams(-1, -1))
             addView(debugView, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            addView(statusView, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
         }
         setContentView(root)
         hideSystemUi()
@@ -225,7 +235,7 @@ class MainActivity : Activity() {
                 web.evaluateJavascript("window.__camWanted=$appliedCams;\n$autostartJs") { r ->
                     val status = r?.trim('"') ?: "null"
                     trackSession(status)
-                    if (status != lastStatus) { lastStatus = status; log("AUTO: $status") }
+                    if (status != lastStatus) { lastStatus = status; log("AUTO: $status"); showStatus(status) }
                 }
                 handler.postDelayed(this, AUTOSTART_INTERVAL_MS)
             }
@@ -236,6 +246,19 @@ class MainActivity : Activity() {
 
     private fun toggleFullscreen() {
         web.evaluateJavascript("window.__camToggleFs && window.__camToggleFs()", null)
+    }
+
+    // Estado del arranque automático siempre visible (el control del Chromecast no tiene INFO/MENU).
+    // Cuando todas las cámaras están reproduciendo se oculta solo a los pocos segundos.
+    private val hideStatus = Runnable { statusView.visibility = View.GONE }
+
+    private fun showStatus(status: String) {
+        handler.removeCallbacks(hideStatus)
+        statusView.text = "$status\nOK: menú   ▲: diagnóstico   ▶⏸: pantalla completa"
+        statusView.visibility = View.VISIBLE
+        val ready = Regex("""videos (\d+)/(\d+) fs""").matchEntire(status)
+            ?.let { it.groupValues[1] == it.groupValues[2] } == true
+        if (ready) handler.postDelayed(hideStatus, STATUS_HIDE_MS)
     }
 
     // Mide cuánto dura la sesión del panel: desde que se ve el árbol de dispositivos hasta que vuelve el login.
@@ -299,8 +322,23 @@ class MainActivity : Activity() {
     }
 
     // Cualquier tecla cancela la cuenta regresiva del menú de bienvenida.
+    // Mientras se ven las cámaras, OK abre el menú y ▲ el diagnóstico (el control del Chromecast no tiene MENU/INFO).
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (menu.visibility == View.VISIBLE && event.action == KeyEvent.ACTION_DOWN) menu.cancelCountdown()
+        val down = event.action == KeyEvent.ACTION_DOWN
+        if (menu.visibility == View.VISIBLE) {
+            if (down) menu.cancelCountdown()
+        } else if (customView == null) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    if (down && event.repeatCount == 0) showMenu()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (down && event.repeatCount == 0) toggleDebug()
+                    return true
+                }
+            }
+        }
         return super.dispatchKeyEvent(event)
     }
 

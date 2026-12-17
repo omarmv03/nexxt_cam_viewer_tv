@@ -16,19 +16,21 @@ Controles durante la visualización:
 
 | Botón | Acción |
 |---|---|
-| **MENU / SETTINGS** | Vuelve al menú (cambiar cantidad de cámaras o URL). |
+| **OK (centro) / MENU / SETTINGS** | Vuelve al menú (cambiar cantidad de cámaras o URL). El control del Chromecast no tiene MENU: usá **OK**. |
+| **▲ (flecha arriba) / INFO / rojo** | Panel de diagnóstico. |
 | **PLAY/PAUSA** | Entra / sale de la pantalla completa. |
 | **BACK** | Cierra la app (si el menú o el panel de diagnóstico están abiertos, los cierra primero). |
-| **INFO / rojo** | Panel de diagnóstico. |
+
+Arriba a la izquierda se ve el estado del arranque (`AUTO: ...`) mientras las cámaras se abren; desaparece solo a los 8 s de estar todas reproduciendo.
 
 ### Ejemplos
 
 - **Primer uso:** abrís la app, esperás 6 s (o apretás *Iniciar*) y escaneás el QR con la app Smart Life / Tuya la primera vez. Después abre las cámaras sola.
-- **Ver solo 1 cámara a pantalla completa:** MENU → **−** hasta `1` → *Iniciar*.
+- **Ver solo 1 cámara a pantalla completa:** OK (menú) → **−** hasta `1` → *Iniciar*.
 - **Ver las 2 cámaras lado a lado:** valor `2` (el predeterminado).
-- **Mañana agregás más cámaras (p. ej. 6):** MENU → **+** hasta `6` → *Iniciar*. La app usa la grilla de 3x3 y muestra solo las filas con cámaras.
-- **Cambió la dirección del panel:** MENU → *Cambiar URL* → pegá la nueva → *Guardar*.
-- **Pantalla en blanco o no abre las cámaras:** apretá INFO (o el rojo) y mirá las líneas `AUTO:` (ver más abajo).
+- **Mañana agregás más cámaras (p. ej. 6):** OK (menú) → **+** hasta `6` → *Iniciar*. La app usa la grilla de 3x3 y muestra solo las filas con cámaras.
+- **Cambió la dirección del panel:** OK (menú) → *Cambiar URL* → pegá la nueva → *Guardar*.
+- **Pantalla en blanco o no abre las cámaras:** mirá el estado `AUTO:` arriba a la izquierda, o apretá ▲ para el panel completo (ver más abajo).
 
 ### Cómo se reparten las cámaras
 
@@ -56,7 +58,7 @@ Se abren las primeras N dispositivos de **All Devices** cuyo nombre incluye "cá
 
 ## Diagnóstico
 
-El panel de diagnóstico (INFO / rojo) muestra la versión del WebView y los errores. Las líneas `AUTO:` indican en qué paso está el arranque automático:
+El panel de diagnóstico (▲ / INFO / rojo) muestra la versión del WebView y los errores. Las líneas `AUTO:` indican en qué paso está el arranque automático:
 
 | Línea | Significado |
 |---|---|
